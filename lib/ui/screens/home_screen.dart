@@ -106,7 +106,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         const SizedBox(height: 4),
                         const Text(
-                          'Classic 10×10 Naval Combat • Offline Bluetooth & Pass & Play',
+                          'Classic 10×10 • Offline Bluetooth & Pass & Play',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: BattleshipTheme.mist,

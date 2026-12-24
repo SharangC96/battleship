@@ -36,6 +36,7 @@ class BattleshipTheme {
     );
     return ThemeData(
       useMaterial3: true,
+      fontFamily: 'Roboto',
       colorScheme: scheme,
       scaffoldBackgroundColor: abyss,
       appBarTheme: const AppBarTheme(
@@ -58,6 +59,7 @@ class BattleshipTheme {
             borderRadius: BorderRadius.circular(14),
           ),
           textStyle: const TextStyle(
+            fontFamily: 'Roboto',
             fontWeight: FontWeight.w700,
             fontSize: 15,
           ),

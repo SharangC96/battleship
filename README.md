@@ -1,6 +1,18 @@
 # Battleship
 
+<p align="center">
+  <img src="docs/screenshots/hero_banner.jpg" alt="Battleship Naval Sonar Banner" width="100%" />
+</p>
+
 An offline 2-player **standard Battleship** naval combat game built with **Flutter (Android-first, portable to iOS)** — styled and architected just like [`sequent`](https://github.com/SharangC96/sequent). Play head-to-head over **Bluetooth Classic (RFCOMM)** with zero internet and no Google Play Services required, or use **Pass & Play** on a single phone with privacy handoff curtains.
+
+## Screenshots
+
+| Home | Fleet Setup | Enemy Radar | Victory & Stats |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/home.png" alt="Battleship Home Screen" width="200" /> | <img src="docs/screenshots/setup_fleet.png" alt="Battleship Fleet Deployment Grid" width="200" /> | <img src="docs/screenshots/battle_radar.png" alt="Battleship Enemy Radar and Recent Salvos" width="200" /> | <img src="docs/screenshots/victory_stats.png" alt="Battleship Victory Overlay and Stats" width="200" /> |
+
+*App screenshots rendered directly from the Flutter widgets (`HomeScreen` and `GameScreen`).*
 
 ## Features
 

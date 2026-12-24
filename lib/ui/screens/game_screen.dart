@@ -401,6 +401,7 @@ class _GameScreenState extends State<GameScreen> {
                   final isPlaced = placedTypes.contains(ship);
                   final isSelected = c.selectedShipToPlace == ship;
                   return ChoiceChip(
+                    showCheckmark: false,
                     selected: isSelected,
                     onSelected: isLocked
                         ? null
@@ -669,7 +670,7 @@ class _GameScreenState extends State<GameScreen> {
         ShotOutcome.hit => 'HIT!',
         ShotOutcome.sunk => 'SUNK ${lastShot.sunkShip?.label ?? 'Ship'}!',
       };
-      subtitle = 'Last salvo: $shooter fired ${lastShot.pos.label} → $outcome';
+      subtitle = 'Last salvo: $shooter fired ${lastShot.pos.label} — $outcome';
     }
 
     return Container(
