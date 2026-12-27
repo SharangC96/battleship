@@ -11,6 +11,7 @@ import '../widgets/game_stats_card.dart';
 import '../widgets/privacy_curtain.dart';
 import '../widgets/rules_sheet.dart';
 import '../widgets/sea_grid_widget.dart';
+import '../widgets/ship_painter.dart';
 
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key, required this.controller});
@@ -427,10 +428,16 @@ class _GameScreenState extends State<GameScreen> {
                             padding: EdgeInsets.only(right: 4),
                             child: Icon(
                               Icons.check_rounded,
-                              size: 14,
+                              size: 13,
                               color: BattleshipTheme.readyGreen,
                             ),
                           ),
+                        ShipIconWidget(
+                          type: ship,
+                          height: 14,
+                          isHighlighted: isSelected,
+                        ),
+                        const SizedBox(width: 6),
                         Text(
                           '${ship.label} (${ship.length})',
                           style: TextStyle(

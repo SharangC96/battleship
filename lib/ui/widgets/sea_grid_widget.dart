@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/game_state.dart';
 import '../../models/ship.dart';
 import '../theme.dart';
+import 'ship_painter.dart';
 
 /// Interactive 10×10 naval ocean grid used for Setup placement, Attack Radar,
 /// and My Fleet defense monitoring.
@@ -184,8 +185,8 @@ class SeaGridWidget extends StatelessWidget {
                             ...visibleShips.map((ship) {
                               final isHorizontal =
                                   ship.orientation == ShipOrientation.horizontal;
-                              final padX = cellW * 0.12;
-                              final padY = cellH * 0.12;
+                              final padX = cellW * (isHorizontal ? 0.04 : 0.06);
+                              final padY = cellH * (isHorizontal ? 0.06 : 0.04);
                               final left = ship.origin.col * cellW + padX;
                               final top = ship.origin.row * cellH + padY;
                               final width =
@@ -208,60 +209,11 @@ class SeaGridWidget extends StatelessWidget {
                                 width: width,
                                 height: height,
                                 child: IgnorePointer(
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        begin: isHorizontal
-                                            ? Alignment.topCenter
-                                            : Alignment.centerLeft,
-                                        end: isHorizontal
-                                            ? Alignment.bottomCenter
-                                            : Alignment.centerRight,
-                                        colors: isSunk
-                                            ? const [
-                                                Color(0xFF991B1B),
-                                                Color(0xFF5C1111),
-                                              ]
-                                            : const [
-                                                Color(0xFF8AA0B8),
-                                                Color(0xFF475569),
-                                              ],
-                                      ),
-                                      borderRadius: BorderRadius.circular(
-                                        (isHorizontal ? height : width) * 0.45,
-                                      ),
-                                      border: Border.all(
-                                        color: isHighlighted
-                                            ? BattleshipTheme.brass
-                                            : (isSunk
-                                                ? BattleshipTheme.hitRed
-                                                : BattleshipTheme.foam
-                                                    .withValues(alpha: 0.45)),
-                                        width: isHighlighted ? 2.2 : 1.2,
-                                      ),
-                                      boxShadow: isSunk
-                                          ? [
-                                              BoxShadow(
-                                                color: BattleshipTheme.sunkCrimson
-                                                    .withValues(alpha: 0.35),
-                                                blurRadius: 6,
-                                              ),
-                                            ]
-                                          : null,
-                                    ),
-                                    child: Center(
-                                      child: Text(
-                                        ship.type.shortLabel,
-                                        style: TextStyle(
-                                          color: BattleshipTheme.foam
-                                              .withValues(alpha: 0.9),
-                                          fontSize:
-                                              (cellW.clamp(18.0, 44.0) * 0.32),
-                                          fontWeight: FontWeight.w900,
-                                          letterSpacing: 0.4,
-                                        ),
-                                      ),
-                                    ),
+                                  child: ShipWidget(
+                                    type: ship.type,
+                                    orientation: ship.orientation,
+                                    isSunk: isSunk,
+                                    isHighlighted: isHighlighted,
                                   ),
                                 ),
                               );
