@@ -383,4 +383,54 @@ void main() {
     host.dispose();
     client.dispose();
   });
+
+  test('Smart placement auto-deploys, edge-clamps, and rotates ships in place', () {
+    final transports = _InMemoryPairedTransport.pair();
+    final ctrl = GameController(transport: transports.host);
+    ctrl.preparePassAndPlay();
+    ctrl.setPrivacyCurtainEnabled(false);
+    expect(ctrl.startGame(), isTrue);
+
+    // Starting fleet is pre-deployed and valid for easy immediate tweaking.
+    expect(ctrl.viewerFleet.length, 5);
+    expect(ctrl.isViewerFleetComplete, isTrue);
+
+    // Clear and test smart edge-clamping when placing near the wall.
+    ctrl.clearViewerFleet();
+    expect(ctrl.viewerFleet, isEmpty);
+    expect(ctrl.selectedShipToPlace, ShipType.carrier);
+
+    // Tapping col 9 with horizontal Carrier (length 5) cleanly snaps to col 5.
+    ctrl.placeOrPickShipAt(const GridPos(0, 9));
+    final carrier = ctrl.viewerFleet.firstWhere((s) => s.type == ShipType.carrier);
+    expect(carrier.origin, const GridPos(0, 5));
+    expect(carrier.orientation, ShipOrientation.horizontal);
+
+    // Tapping the placed Carrier selects it, tapping again rotates it in place.
+    ctrl.placeOrPickShipAt(const GridPos(0, 7));
+    expect(ctrl.selectedShipToPlace, ShipType.carrier);
+    ctrl.placeOrPickShipAt(const GridPos(0, 7));
+    final rotatedCarrier =
+        ctrl.viewerFleet.firstWhere((s) => s.type == ShipType.carrier);
+    expect(rotatedCarrier.orientation, ShipOrientation.vertical);
+
+    // Top Rotate button rotates the currently selected placed ship directly.
+    ctrl.toggleOrientation();
+    final rotatedBack =
+        ctrl.viewerFleet.firstWhere((s) => s.type == ShipType.carrier);
+    expect(rotatedBack.orientation, ShipOrientation.horizontal);
+
+    // Vertical Battleship tapped at bottom row clamps cleanly to row 6.
+    expect(
+      ctrl.clampOriginFor(
+        ShipType.battleship,
+        const GridPos(9, 2),
+        ShipOrientation.vertical,
+      ),
+      const GridPos(6, 2),
+    );
+
+    ctrl.dispose();
+    transports.client.dispose();
+  });
 }

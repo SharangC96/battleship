@@ -25,6 +25,7 @@ class GameScreen extends StatefulWidget {
 class _GameScreenState extends State<GameScreen> {
   bool _showEnemyRadarTab = true;
   bool _victoryOverlayDismissed = false;
+  bool _isDraggingShip = false;
   GamePhase? _lastPhase;
 
   void _showRules() {
@@ -277,8 +278,19 @@ class _GameScreenState extends State<GameScreen> {
     final placedTypes = fleet.map((ship) => ship.type).toSet();
     final canLock = c.isViewerFleetComplete && !isLocked;
 
+    final selectedShip = c.selectedShipToPlace;
+    final selectedIsPlaced =
+        selectedShip != null && placedTypes.contains(selectedShip);
+    final unplacedSelected =
+        selectedShip != null && !placedTypes.contains(selectedShip)
+            ? selectedShip
+            : null;
+
     return SingleChildScrollView(
       key: ValueKey('setup-scroll-${viewer.id}'),
+      physics: _isDraggingShip
+          ? const NeverScrollableScrollPhysics()
+          : const ClampingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
       child: Center(
         child: ConstrainedBox(
@@ -316,7 +328,7 @@ class _GameScreenState extends State<GameScreen> {
                           Text(
                             isLocked
                                 ? '${viewer.name} — Fleet Locked!'
-                                : '${viewer.name} — Place Your 5 Ships',
+                                : '${viewer.name} — Position Your Fleet',
                             style: const TextStyle(
                               color: BattleshipTheme.foam,
                               fontWeight: FontWeight.w800,
@@ -326,7 +338,7 @@ class _GameScreenState extends State<GameScreen> {
                           Text(
                             isLocked
                                 ? 'Waiting for ${opponent.name} to finish deployment...'
-                                : '${fleet.length}/5 placed • Tap a ship below, then tap the grid',
+                                : '${fleet.length}/5 placed • Drag to move • Tap ship to rotate',
                             style: const TextStyle(
                               color: BattleshipTheme.mist,
                               fontSize: 12,
@@ -352,16 +364,32 @@ class _GameScreenState extends State<GameScreen> {
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: isLocked ? null : c.toggleOrientation,
+                      style: selectedIsPlaced
+                          ? OutlinedButton.styleFrom(
+                              side: const BorderSide(
+                                color: BattleshipTheme.brass,
+                                width: 1.5,
+                              ),
+                              foregroundColor: BattleshipTheme.brassLight,
+                            )
+                          : null,
                       icon: Icon(
-                        c.placementOrientation == ShipOrientation.horizontal
-                            ? Icons.swap_horiz_rounded
-                            : Icons.swap_vert_rounded,
+                        selectedIsPlaced
+                            ? Icons.rotate_right_rounded
+                            : (c.placementOrientation ==
+                                    ShipOrientation.horizontal
+                                ? Icons.swap_horiz_rounded
+                                : Icons.swap_vert_rounded),
                         size: 18,
                       ),
                       label: Text(
-                        c.placementOrientation == ShipOrientation.horizontal
-                            ? 'Horizontal'
-                            : 'Vertical',
+                        selectedIsPlaced
+                            ? 'Rotate ${selectedShip.label}'
+                            : (c.placementOrientation ==
+                                    ShipOrientation.horizontal
+                                ? 'Horizontal'
+                                : 'Vertical'),
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ),
@@ -383,12 +411,29 @@ class _GameScreenState extends State<GameScreen> {
 
               const SizedBox(height: 12),
 
-              // 10×10 Placement grid
+              // 10×10 Placement grid (direct drag-and-drop + tap to select/rotate/place)
               SeaGridWidget(
                 visibleShips: fleet,
                 shots: const [],
                 highlightedShipType: c.selectedShipToPlace,
                 interactive: !isLocked,
+                enableShipDragging: !isLocked,
+                unplacedSelectedShip: unplacedSelected,
+                placementOrientation: c.placementOrientation,
+                onValidatePlacement: c.canPlaceShipAt,
+                onShipDropped: (type, origin, orientation) {
+                  c.moveShipTo(
+                    type,
+                    origin,
+                    orientation,
+                    selectNextIfNew: !placedTypes.contains(type),
+                  );
+                },
+                onDragActiveChanged: (active) {
+                  if (_isDraggingShip != active) {
+                    setState(() => _isDraggingShip = active);
+                  }
+                },
                 onCellTap: c.placeOrPickShipAt,
               ),
 

@@ -406,6 +406,24 @@ class GameController extends ChangeNotifier {
   // Game lifecycle
   // ---------------------------------------------------------------------------
 
+  void _preDeployStartingFleets() {
+    final s = _state;
+    if (s == null) return;
+    if (_mode == GameMode.passAndPlay) {
+      var updated = s;
+      for (final p in s.config.players) {
+        final res = _engine.randomizeFleet(updated, playerId: p.id);
+        if (res.isOk) updated = res.state!;
+      }
+      _state = updated;
+      _selectedShipToPlace = null;
+    } else if (isHost) {
+      final res = _engine.randomizeFleet(s, playerId: _localPlayerId);
+      if (res.isOk) _state = res.state;
+      _selectedShipToPlace = null;
+    }
+  }
+
   bool startGame() {
     if (_lobbyPlayers.length != 2) {
       _lastError = 'Need 2 players to start Battleship.';
@@ -421,8 +439,8 @@ class GameController extends ChangeNotifier {
     final config = GameConfig(players: _lobbyPlayers, rules: _rules);
     _state = _engine.newGame(config);
     _clientDraftFleet = const [];
-    _selectedShipToPlace = ShipType.carrier;
     _placementOrientation = ShipOrientation.horizontal;
+    _preDeployStartingFleets();
     _passAndPlaySetupIndex = 0;
     _privacyCurtainVisible =
         _mode == GameMode.passAndPlay && _privacyCurtainEnabled;
@@ -441,8 +459,8 @@ class GameController extends ChangeNotifier {
     if (s == null || _mode == GameMode.bluetoothClient) return false;
     _state = _engine.rematch(s);
     _clientDraftFleet = const [];
-    _selectedShipToPlace = ShipType.carrier;
     _placementOrientation = ShipOrientation.horizontal;
+    _preDeployStartingFleets();
     _passAndPlaySetupIndex = 0;
     _privacyCurtainVisible =
         _mode == GameMode.passAndPlay && _privacyCurtainEnabled;
@@ -459,13 +477,44 @@ class GameController extends ChangeNotifier {
   // Setup phase actions
   // ---------------------------------------------------------------------------
 
+  /// Clamps [raw] so a ship of [type] fits completely inside the 10×10 grid.
+  GridPos clampOriginFor(
+    ShipType type,
+    GridPos raw,
+    ShipOrientation orientation,
+  ) {
+    final maxRow = orientation == ShipOrientation.vertical
+        ? GridPos.boardSize - type.length
+        : GridPos.boardSize - 1;
+    final maxCol = orientation == ShipOrientation.horizontal
+        ? GridPos.boardSize - type.length
+        : GridPos.boardSize - 1;
+    return GridPos(
+      raw.row.clamp(0, maxRow),
+      raw.col.clamp(0, maxCol),
+    );
+  }
+
   void selectShipToPlace(ShipType? type) {
     _selectedShipToPlace = type;
+    if (type != null) {
+      for (final ship in viewerFleet) {
+        if (ship.type == type) {
+          _placementOrientation = ship.orientation;
+          break;
+        }
+      }
+    }
     _lastError = null;
     notifyListeners();
   }
 
   void toggleOrientation() {
+    final selected = _selectedShipToPlace;
+    if (selected != null && viewerFleet.any((s) => s.type == selected)) {
+      rotatePlacedShip(selected);
+      return;
+    }
     _placementOrientation = _placementOrientation.toggled;
     notifyListeners();
   }
@@ -481,37 +530,27 @@ class GameController extends ChangeNotifier {
     _selectedShipToPlace = null;
   }
 
-  void placeOrPickShipAt(GridPos pos) {
+  /// Places or moves [type] at [rawOrigin] (smart-clamped to stay inside bounds).
+  bool moveShipTo(
+    ShipType type,
+    GridPos rawOrigin,
+    ShipOrientation orientation, {
+    bool selectNextIfNew = false,
+  }) {
     final s = _state;
     final id = viewerPlayerId;
     if (s == null || id == null || s.phase != GamePhase.setup || s.isReady(id)) {
-      return;
+      return false;
     }
 
-    // If user taps an already placed ship without a different ship selected (or
-    // tapping the same ship), pick it up for easy repositioning.
-    final existing = viewerFleet.where((ship) => ship.occupies(pos)).toList();
-    if (existing.isNotEmpty && _selectedShipToPlace == null) {
-      _selectedShipToPlace = existing.first.type;
-      _placementOrientation = existing.first.orientation;
-      _lastError = null;
-      notifyListeners();
-      return;
-    }
-
-    final type = _selectedShipToPlace;
-    if (type == null) {
-      _lastError = 'All ships placed! Tap a ship to move it or tap Ready.';
-      notifyListeners();
-      return;
-    }
+    final clamped = clampOriginFor(type, rawOrigin, orientation);
+    final candidate = PlacedShip(
+      type: type,
+      origin: clamped,
+      orientation: orientation,
+    );
 
     if (_mode == GameMode.bluetoothClient) {
-      final candidate = PlacedShip(
-        type: type,
-        origin: pos,
-        orientation: _placementOrientation,
-      );
       if (!_engine.canPlaceShip(
         _clientDraftFleet,
         candidate,
@@ -519,36 +558,138 @@ class GameController extends ChangeNotifier {
         disallowAdjacent: s.config.rules.disallowAdjacentShips,
       )) {
         _lastError = s.config.rules.disallowAdjacentShips
-            ? 'Invalid position — ships must fit on the grid and cannot touch.'
-            : 'Invalid position — ships must fit on the grid without overlapping.';
+            ? 'Cannot place ${type.label} there — ships cannot touch or overlap.'
+            : 'Cannot place ${type.label} there — overlaps another ship.';
         notifyListeners();
-        return;
+        return false;
       }
       final updated = List<PlacedShip>.from(_clientDraftFleet)
         ..removeWhere((ship) => ship.type == type)
         ..add(candidate);
       _clientDraftFleet = updated;
+      _placementOrientation = orientation;
       _lastError = null;
-      _selectNextUnplacedShip(updated);
+      if (selectNextIfNew) {
+        _selectNextUnplacedShip(updated);
+      } else {
+        _selectedShipToPlace = type;
+      }
       notifyListeners();
-      return;
+      return true;
     }
 
     final res = _engine.placeShip(
       s,
       playerId: id,
       type: type,
-      origin: pos,
-      orientation: _placementOrientation,
+      origin: clamped,
+      orientation: orientation,
     );
     if (!res.isOk) {
       _lastError = res.error;
-    } else {
-      _state = res.state;
-      _lastError = null;
+      notifyListeners();
+      return false;
+    }
+    _state = res.state;
+    _placementOrientation = orientation;
+    _lastError = null;
+    if (selectNextIfNew) {
       _selectNextUnplacedShip(_state!.fleetOf(id));
+    } else {
+      _selectedShipToPlace = type;
     }
     notifyListeners();
+    return true;
+  }
+
+  /// Rotates an already-placed ship in place (smart-clamping back into bounds if needed).
+  bool rotatePlacedShip(ShipType type) {
+    final s = _state;
+    final id = viewerPlayerId;
+    if (s == null || id == null || s.phase != GamePhase.setup || s.isReady(id)) {
+      return false;
+    }
+
+    PlacedShip? existing;
+    for (final ship in viewerFleet) {
+      if (ship.type == type) {
+        existing = ship;
+        break;
+      }
+    }
+    if (existing == null) return false;
+
+    final nextOrientation = existing.orientation.toggled;
+    final clampedOrigin = clampOriginFor(type, existing.origin, nextOrientation);
+    final candidate = PlacedShip(
+      type: type,
+      origin: clampedOrigin,
+      orientation: nextOrientation,
+    );
+
+    if (!_engine.canPlaceShip(
+      viewerFleet,
+      candidate,
+      ignoreType: type,
+      disallowAdjacent: s.config.rules.disallowAdjacentShips,
+    )) {
+      _lastError = 'No room to rotate ${type.label} here — drag it to open water first.';
+      notifyListeners();
+      return false;
+    }
+
+    return moveShipTo(type, clampedOrigin, nextOrientation);
+  }
+
+  /// Smart single-tap handler on the setup grid:
+  /// - Tapping an unselected placed ship selects it immediately.
+  /// - Tapping the already-selected placed ship rotates it in place.
+  /// - Tapping empty water places/moves the selected ship (edge-clamped).
+  void placeOrPickShipAt(GridPos pos) {
+    final s = _state;
+    final id = viewerPlayerId;
+    if (s == null || id == null || s.phase != GamePhase.setup || s.isReady(id)) {
+      return;
+    }
+
+    PlacedShip? tappedShip;
+    for (final ship in viewerFleet) {
+      if (ship.occupies(pos)) {
+        tappedShip = ship;
+        break;
+      }
+    }
+
+    if (tappedShip != null) {
+      if (_selectedShipToPlace == tappedShip.type) {
+        rotatePlacedShip(tappedShip.type);
+      } else {
+        _selectedShipToPlace = tappedShip.type;
+        _placementOrientation = tappedShip.orientation;
+        _lastError = null;
+        notifyListeners();
+      }
+      return;
+    }
+
+    var type = _selectedShipToPlace;
+    if (type == null) {
+      _selectNextUnplacedShip(viewerFleet);
+      type = _selectedShipToPlace;
+    }
+    if (type == null) {
+      _lastError = 'Drag any ship to move it, or tap a ship to rotate it.';
+      notifyListeners();
+      return;
+    }
+
+    final wasAlreadyPlaced = viewerFleet.any((ship) => ship.type == type);
+    moveShipTo(
+      type,
+      pos,
+      _placementOrientation,
+      selectNextIfNew: !wasAlreadyPlaced,
+    );
   }
 
   void randomizeViewerFleet() {
@@ -638,7 +779,7 @@ class GameController extends ChangeNotifier {
     if (_mode == GameMode.passAndPlay) {
       if (_state!.phase == GamePhase.setup) {
         _passAndPlaySetupIndex = 1;
-        _selectedShipToPlace = ShipType.carrier;
+        _selectedShipToPlace = null;
         _placementOrientation = ShipOrientation.horizontal;
         _privacyCurtainVisible = _privacyCurtainEnabled;
       } else if (_state!.phase == GamePhase.battle) {
@@ -874,8 +1015,10 @@ class GameController extends ChangeNotifier {
         _state = GameState.fromJson(
           msg.payload['state'] as Map<String, dynamic>,
         );
-        _clientDraftFleet = const [];
-        _selectedShipToPlace = ShipType.carrier;
+        _clientDraftFleet = _engine.generateRandomFleet(
+          rules: _state!.config.rules,
+        );
+        _selectedShipToPlace = null;
         _placementOrientation = ShipOrientation.horizontal;
         _lastError = null;
         _statusMessage = null;
