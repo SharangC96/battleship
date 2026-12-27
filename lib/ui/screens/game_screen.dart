@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets/battle_log_widget.dart';
 import '../widgets/fleet_status_strip.dart';
 import '../widgets/game_stats_card.dart';
+import '../widgets/incoming_shot_dialog.dart';
 import '../widgets/privacy_curtain.dart';
 import '../widgets/rules_sheet.dart';
 import '../widgets/sea_grid_widget.dart';
@@ -27,6 +28,86 @@ class _GameScreenState extends State<GameScreen> {
   bool _victoryOverlayDismissed = false;
   bool _isDraggingShip = false;
   GamePhase? _lastPhase;
+  String? _lastShownIncomingShotKey;
+  DialogRoute<IncomingShotAction>? _activeShotDialogRoute;
+
+  void _maybeShowIncomingShotDialog(
+    GameController c,
+    GameState s,
+    PlayerProfile viewer,
+    PlayerProfile opponent,
+    bool showPrivacy,
+  ) {
+    if (s.phase == GamePhase.setup) {
+      _lastShownIncomingShotKey = null;
+      return;
+    }
+    if (s.phase != GamePhase.battle || showPrivacy) return;
+
+    final shot = s.lastShot;
+    if (shot == null ||
+        shot.shooterId == viewer.id ||
+        shot.targetId != viewer.id) {
+      return;
+    }
+
+    final key =
+        '${shot.turnNumber}:${shot.shooterId}:${shot.targetId}:${shot.pos.row},${shot.pos.col}';
+    if (key == _lastShownIncomingShotKey) return;
+    _lastShownIncomingShotKey = key;
+
+    ShipType? hitShipType;
+    if (shot.isHitOrSunk) {
+      for (final ship in s.fleetOf(viewer.id)) {
+        if (ship.occupies(shot.pos)) {
+          hitShipType = ship.type;
+          break;
+        }
+      }
+    }
+    final isYourTurn = c.canActInBattle;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final liveState = c.state;
+      final livePrivacy =
+          c.mode == GameMode.passAndPlay && c.privacyCurtainVisible;
+      if (liveState == null ||
+          liveState.phase != GamePhase.battle ||
+          livePrivacy) {
+        return;
+      }
+
+      final nav = Navigator.of(context);
+      final prevRoute = _activeShotDialogRoute;
+      if (prevRoute != null && prevRoute.isActive) {
+        nav.removeRoute(prevRoute);
+      }
+
+      final route = DialogRoute<IncomingShotAction>(
+        context: context,
+        barrierDismissible: true,
+        builder: (_) => IncomingShotDialog(
+          shot: shot,
+          opponentName: opponent.name,
+          isYourTurn: isYourTurn,
+          hitShipType: hitShipType,
+        ),
+      );
+      _activeShotDialogRoute = route;
+      nav.push(route).then((action) {
+        if (_activeShotDialogRoute == route) {
+          _activeShotDialogRoute = null;
+        }
+        if (!mounted || action == null) return;
+        if (action == IncomingShotAction.viewMyFleet) {
+          setState(() => _showEnemyRadarTab = false);
+        } else if (action == IncomingShotAction.dismiss && isYourTurn) {
+          setState(() => _showEnemyRadarTab = true);
+        }
+      });
+    });
+  }
 
   void _showRules() {
     showModalBottomSheet<void>(
@@ -187,6 +268,8 @@ class _GameScreenState extends State<GameScreen> {
         final opponent = c.opponentProfile!;
         final showPrivacy =
             c.mode == GameMode.passAndPlay && c.privacyCurtainVisible;
+
+        _maybeShowIncomingShotDialog(c, s, viewer, opponent, showPrivacy);
 
         return PopScope(
           canPop: false,

@@ -203,4 +203,161 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('View Final Boards'), findsOneWidget);
   });
+
+  testWidgets('Opponent shot pop-up displays MISS, HIT, and SUNK with turn info',
+      (WidgetTester tester) async {
+    const config = GameConfig(
+      players: [
+        PlayerProfile(id: 'p1', name: 'Sharang', isHost: true),
+        PlayerProfile(id: 'p2', name: 'Sushmita'),
+      ],
+    );
+    const p1Fleet = [
+      PlacedShip(
+        type: ShipType.carrier,
+        origin: GridPos(1, 1),
+        orientation: ShipOrientation.horizontal,
+      ),
+      PlacedShip(
+        type: ShipType.destroyer,
+        origin: GridPos(4, 3),
+        orientation: ShipOrientation.horizontal,
+      ),
+    ];
+
+    final baseState = GameState(
+      config: config,
+      phase: GamePhase.battle,
+      fleets: const {'p1': p1Fleet, 'p2': []},
+      fleetReady: const {'p1': true, 'p2': true},
+      sunkFleets: const {'p1': [], 'p2': []},
+      shots: const [],
+      currentPlayerIndex: 1,
+      turnNumber: 1,
+      playerStats: const {'p1': PlayerStats(), 'p2': PlayerStats()},
+    );
+
+    final ctrl = _MutableStateController(baseState);
+    await tester.pumpWidget(MaterialApp(home: GameScreen(controller: ctrl)));
+    await tester.pumpAndSettle();
+
+    // 1. Opponent MISS at B3 -> viewer's turn
+    ctrl.emitState(
+      baseState.copyWith(
+        shots: const [
+          ShotRecord(
+            shooterId: 'p2',
+            targetId: 'p1',
+            pos: GridPos(2, 1), // B3
+            outcome: ShotOutcome.miss,
+            turnNumber: 1,
+          ),
+        ],
+        currentPlayerIndex: 0,
+        turnNumber: 2,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('MISS!'), findsOneWidget);
+    expect(find.text('B3'), findsWidgets);
+    expect(find.text('Your turn to fire!'), findsOneWidget);
+    expect(find.text('Fire Back'), findsOneWidget);
+    await tester.tap(find.text('Fire Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('MISS!'), findsNothing);
+
+    // 2. Opponent HIT on Carrier at C2 -> My Fleet button switches view
+    ctrl.emitState(
+      baseState.copyWith(
+        shots: const [
+          ShotRecord(
+            shooterId: 'p2',
+            targetId: 'p1',
+            pos: GridPos(1, 2), // C2
+            outcome: ShotOutcome.hit,
+            turnNumber: 3,
+          ),
+        ],
+        currentPlayerIndex: 0,
+        turnNumber: 4,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('HIT!'), findsOneWidget);
+    expect(find.text('Your Carrier took a hit!'), findsOneWidget);
+    expect(find.text('Your turn to fire!'), findsOneWidget);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'My Fleet'));
+    await tester.pumpAndSettle();
+    expect(find.text('HIT!'), findsNothing);
+    expect(find.text('MY FLEET — SHARANG'), findsOneWidget);
+
+    // 3. Opponent SUNK on Destroyer under extraShotOnHit (opponent keeps turn)
+    ctrl.emitState(
+      baseState.copyWith(
+        shots: const [
+          ShotRecord(
+            shooterId: 'p2',
+            targetId: 'p1',
+            pos: GridPos(4, 4), // E5
+            outcome: ShotOutcome.sunk,
+            turnNumber: 5,
+            sunkShip: ShipType.destroyer,
+          ),
+        ],
+        sunkFleets: const {
+          'p1': [
+            PlacedShip(
+              type: ShipType.destroyer,
+              origin: GridPos(4, 3),
+              orientation: ShipOrientation.horizontal,
+            ),
+          ],
+          'p2': [],
+        },
+        currentPlayerIndex: 1,
+        turnNumber: 5,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('SHIP SUNK!'), findsOneWidget);
+    expect(find.text('Your Destroyer was sunk!'), findsOneWidget);
+    expect(find.text('Sushmita gets another shot'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('SHIP SUNK!'), findsNothing);
+  });
+}
+
+class _MutableStateController extends GameController {
+  _MutableStateController(this._current) : super(transport: _NoopTransport());
+
+  GameState _current;
+
+  void emitState(GameState next) {
+    _current = next;
+    notifyListeners();
+  }
+
+  @override
+  GameState? get state => _current;
+
+  @override
+  bool get privacyCurtainVisible => false;
+
+  @override
+  PlayerProfile? get viewerProfile => _current.config.players.first;
+
+  @override
+  PlayerProfile? get opponentProfile => _current.config.players.last;
+
+  @override
+  String? get viewerPlayerId => _current.config.players.first.id;
+
+  @override
+  bool get canActInBattle =>
+      _current.phase == GamePhase.battle &&
+      _current.currentPlayer.id == _current.config.players.first.id;
 }
