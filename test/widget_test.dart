@@ -241,7 +241,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: GameScreen(controller: ctrl)));
     await tester.pumpAndSettle();
 
-    // 1. Opponent MISS at B3 -> viewer's turn
+    // 1. Opponent MISS at B3 -> shows YOUR TURN and auto-dismisses at 1.2s
     ctrl.emitState(
       baseState.copyWith(
         shots: const [
@@ -257,17 +257,23 @@ void main() {
         turnNumber: 2,
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('MISS!'), findsOneWidget);
+    expect(find.text('YOUR TURN'), findsOneWidget);
     expect(find.text('B3'), findsWidgets);
-    expect(find.text('Your turn to fire!'), findsOneWidget);
-    expect(find.text('Fire Back'), findsOneWidget);
-    await tester.tap(find.text('Fire Back'));
+
+    // Still visible before 1.2s elapses
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('MISS!'), findsOneWidget);
+
+    // Automatically gone after 1.2s + route transition
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
     expect(find.text('MISS!'), findsNothing);
 
-    // 2. Opponent HIT on Carrier at C2 -> My Fleet button switches view
+    // 2. Opponent HIT on Carrier at C2 -> My Fleet shortcut still works
     ctrl.emitState(
       baseState.copyWith(
         shots: const [
@@ -283,17 +289,21 @@ void main() {
         turnNumber: 4,
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('HIT!'), findsOneWidget);
+    expect(find.text('YOUR TURN'), findsOneWidget);
     expect(find.text('Your Carrier took a hit!'), findsOneWidget);
-    expect(find.text('Your turn to fire!'), findsOneWidget);
+    // Still present at 1.4s (hit stays for 1.8s)
+    await tester.pump(const Duration(milliseconds: 1100));
+    expect(find.text('HIT!'), findsOneWidget);
     await tester.tap(find.widgetWithText(OutlinedButton, 'My Fleet'));
     await tester.pumpAndSettle();
     expect(find.text('HIT!'), findsNothing);
     expect(find.text('MY FLEET — SHARANG'), findsOneWidget);
 
-    // 3. Opponent SUNK on Destroyer under extraShotOnHit (opponent keeps turn)
+    // 3. Opponent SUNK on Destroyer under extraShotOnHit -> auto-dismisses at 2.5s
     ctrl.emitState(
       baseState.copyWith(
         shots: const [
@@ -320,12 +330,19 @@ void main() {
         turnNumber: 5,
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('SHIP SUNK!'), findsOneWidget);
     expect(find.text('Your Destroyer was sunk!'), findsOneWidget);
-    expect(find.text('Sushmita gets another shot'), findsOneWidget);
-    await tester.tap(find.text('OK'));
+    expect(find.text('Sushmita shoots again'), findsOneWidget);
+
+    // Still present at 2.0s (sunk stays for 2.5s)
+    await tester.pump(const Duration(milliseconds: 1700));
+    expect(find.text('SHIP SUNK!'), findsOneWidget);
+
+    // Auto-dismissed after 2.5s + route transition
+    await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
     expect(find.text('SHIP SUNK!'), findsNothing);
   });

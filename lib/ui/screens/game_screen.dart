@@ -87,6 +87,7 @@ class _GameScreenState extends State<GameScreen> {
       final route = DialogRoute<IncomingShotAction>(
         context: context,
         barrierDismissible: true,
+        barrierColor: Colors.black.withValues(alpha: 0.38),
         builder: (_) => IncomingShotDialog(
           shot: shot,
           opponentName: opponent.name,
