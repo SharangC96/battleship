@@ -16,15 +16,29 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late final TextEditingController _nameController;
+  bool _userEditedName = false;
 
   @override
   void initState() {
     super.initState();
     _nameController = TextEditingController(text: widget.controller.localName);
+    widget.controller.addListener(_syncSavedName);
+  }
+
+  void _syncSavedName() {
+    if (_userEditedName) return;
+    final saved = widget.controller.localName;
+    if (_nameController.text != saved) {
+      _nameController.value = TextEditingValue(
+        text: saved,
+        selection: TextSelection.collapsed(offset: saved.length),
+      );
+    }
   }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_syncSavedName);
     _nameController.dispose();
     super.dispose();
   }
@@ -119,27 +133,70 @@ class _HomeScreenState extends State<HomeScreen> {
                         // Player name card
                         Card(
                           child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: TextField(
-                              controller: _nameController,
-                              style: const TextStyle(color: BattleshipTheme.foam),
-                              decoration: InputDecoration(
-                                labelText: 'Your display name',
-                                labelStyle: const TextStyle(
-                                  color: BattleshipTheme.mist,
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'YOUR DISPLAY NAME',
+                                  style: TextStyle(
+                                    color: BattleshipTheme.mist,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.9,
+                                  ),
                                 ),
-                                prefixIcon: const Icon(
-                                  Icons.anchor_rounded,
-                                  color: BattleshipTheme.sonar,
+                                const SizedBox(height: 8),
+                                TextField(
+                                  controller: _nameController,
+                                  textInputAction: TextInputAction.done,
+                                  textCapitalization: TextCapitalization.words,
+                                  textAlignVertical: TextAlignVertical.center,
+                                  style: const TextStyle(
+                                    color: BattleshipTheme.foam,
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  decoration: InputDecoration(
+                                    hintText: 'Enter your name',
+                                    hintStyle: TextStyle(
+                                      color: BattleshipTheme.mist
+                                          .withValues(alpha: 0.65),
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                    prefixIcon: const Icon(
+                                      Icons.anchor_rounded,
+                                      color: BattleshipTheme.sonar,
+                                      size: 20,
+                                    ),
+                                    isDense: true,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 12,
+                                    ),
+                                    filled: true,
+                                    fillColor: BattleshipTheme.abyss,
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: const BorderSide(
+                                        color: BattleshipTheme.gridBorder,
+                                        width: 1,
+                                      ),
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: const BorderSide(
+                                        color: BattleshipTheme.sonar,
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                  ),
+                                  onChanged: (value) {
+                                    _userEditedName = true;
+                                    c.setLocalName(value);
+                                  },
                                 ),
-                                filled: true,
-                                fillColor: BattleshipTheme.abyss,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide.none,
-                                ),
-                              ),
-                              onChanged: c.setLocalName,
+                              ],
                             ),
                           ),
                         ),

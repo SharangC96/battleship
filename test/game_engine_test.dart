@@ -8,6 +8,7 @@ import 'package:battleship/models/ship.dart';
 import 'package:battleship/multiplayer/game_controller.dart';
 import 'package:battleship/multiplayer/game_transport.dart';
 import 'package:battleship/multiplayer/protocol.dart';
+import 'package:battleship/services/player_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _InMemoryPairedTransport implements GameTransport {
@@ -433,4 +434,43 @@ void main() {
     ctrl.dispose();
     transports.client.dispose();
   });
+
+  test('Player display name persists across app restarts', () async {
+    final prefs = _InMemoryPlayerPreferences();
+    final t1 = _InMemoryPairedTransport.pair();
+    final firstSession = GameController(transport: t1.host, preferences: prefs);
+    firstSession.setLocalName('  Captain Sharang  ');
+    await Future<void>.delayed(Duration.zero);
+    expect(prefs.savedName, 'Captain Sharang');
+    firstSession.dispose();
+    t1.client.dispose();
+
+    // Simulate app restart with a fresh GameController backed by the same storage.
+    final t2 = _InMemoryPairedTransport.pair();
+    final secondSession = GameController(transport: t2.host, preferences: prefs);
+    await secondSession.loadSavedName();
+    expect(secondSession.localName, 'Captain Sharang');
+
+    // Renaming Player 1 in Pass & Play lobby also updates saved preference.
+    secondSession.preparePassAndPlay();
+    secondSession.renameLobbyPlayer(0, 'Admiral Rao');
+    await Future<void>.delayed(Duration.zero);
+    expect(prefs.savedName, 'Admiral Rao');
+    expect(secondSession.localName, 'Admiral Rao');
+
+    secondSession.dispose();
+    t2.client.dispose();
+  });
+}
+
+class _InMemoryPlayerPreferences implements PlayerPreferences {
+  String? savedName;
+
+  @override
+  Future<String?> loadPlayerName() async => savedName;
+
+  @override
+  Future<void> savePlayerName(String name) async {
+    savedName = name;
+  }
 }

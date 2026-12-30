@@ -86,10 +86,9 @@ class BattleLogWidget extends StatelessWidget {
                 child: Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 1.5,
-                      ),
+                      width: 38,
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: BattleshipTheme.oceanSurface,
                         borderRadius: BorderRadius.circular(5),

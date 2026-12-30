@@ -7,6 +7,7 @@ import '../engine/game_engine.dart';
 import '../models/game_config.dart';
 import '../models/game_state.dart';
 import '../models/ship.dart';
+import '../services/player_preferences.dart';
 import 'game_transport.dart';
 import 'protocol.dart';
 
@@ -15,19 +16,25 @@ class GameController extends ChangeNotifier {
   GameController({
     GameEngine? engine,
     GameTransport? transport,
+    PlayerPreferences? preferences,
     DateTime Function()? clock,
   })  : _engine = engine ?? GameEngine(),
         _transport = transport ?? BluetoothClassicTransport(),
+        _preferences = preferences ?? NativePlayerPreferences(),
         _clock = clock ?? DateTime.now {
     _localPlayerId = 'p-${Random().nextInt(1 << 20).toRadixString(16)}';
     _transportSub = _transport.events.listen(_onTransportEvent);
+    unawaited(loadSavedName());
   }
 
   final GameEngine _engine;
   final GameTransport _transport;
+  final PlayerPreferences _preferences;
   final DateTime Function() _clock;
   DateTime? _turnStartedAt;
   StreamSubscription<TransportEvent>? _transportSub;
+  bool _disposed = false;
+  bool _localNameModified = false;
 
   late final String _localPlayerId;
   String get localPlayerId => _localPlayerId;
@@ -37,6 +44,18 @@ class GameController extends ChangeNotifier {
 
   String _localName = 'Admiral 1';
   String get localName => _localName;
+
+  Future<void> loadSavedName() async {
+    final saved = await _preferences.loadPlayerName();
+    if (_disposed || _localNameModified || saved == null) return;
+    _localName = saved;
+    if (_lobbyPlayers.isNotEmpty && _lobbyPlayers.first.isHost) {
+      final list = List<PlayerProfile>.from(_lobbyPlayers);
+      list[0] = list[0].copyWith(name: saved);
+      _lobbyPlayers = list;
+    }
+    notifyListeners();
+  }
 
   BattleRules _rules = const BattleRules();
   BattleRules get rules => _rules;
@@ -205,7 +224,9 @@ class GameController extends ChangeNotifier {
   void setLocalName(String name) {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
+    _localNameModified = true;
     _localName = trimmed;
+    unawaited(_preferences.savePlayerName(trimmed));
     notifyListeners();
   }
 
@@ -270,6 +291,11 @@ class GameController extends ChangeNotifier {
     final list = List<PlayerProfile>.from(_lobbyPlayers);
     list[index] = list[index].copyWith(name: trimmed);
     _lobbyPlayers = list;
+    if (index == 0) {
+      _localNameModified = true;
+      _localName = trimmed;
+      unawaited(_preferences.savePlayerName(trimmed));
+    }
     notifyListeners();
   }
 
@@ -311,7 +337,12 @@ class GameController extends ChangeNotifier {
 
   Future<void> startBluetoothHost({required String hostName}) async {
     _mode = GameMode.bluetoothHost;
-    _localName = hostName.trim().isEmpty ? 'Host' : hostName.trim();
+    final trimmed = hostName.trim();
+    _localName = trimmed.isEmpty ? 'Host' : trimmed;
+    if (trimmed.isNotEmpty) {
+      _localNameModified = true;
+      unawaited(_preferences.savePlayerName(trimmed));
+    }
     _clientToPlayerId.clear();
     _lobbyPlayers = [
       PlayerProfile(id: _localPlayerId, name: _localName, isHost: true),
@@ -334,7 +365,12 @@ class GameController extends ChangeNotifier {
 
   Future<void> prepareBluetoothJoin({required String playerName}) async {
     _mode = GameMode.bluetoothClient;
-    _localName = playerName.trim().isEmpty ? 'Admiral' : playerName.trim();
+    final trimmed = playerName.trim();
+    _localName = trimmed.isEmpty ? 'Admiral' : trimmed;
+    if (trimmed.isNotEmpty) {
+      _localNameModified = true;
+      unawaited(_preferences.savePlayerName(trimmed));
+    }
     _isHosting = false;
     _isConnectedToHost = false;
     _discoveredDevices.clear();
@@ -1042,6 +1078,7 @@ class GameController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _transportSub?.cancel();
     _transport.dispose();
     super.dispose();

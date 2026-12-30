@@ -87,18 +87,10 @@ class GameStatsCard extends StatelessWidget {
                     flex: 3,
                     child: Row(
                       children: [
-                        if (isWinner)
-                          const Padding(
-                            padding: EdgeInsets.only(right: 4),
-                            child: Icon(
-                              Icons.emoji_events_rounded,
-                              size: 13,
-                              color: BattleshipTheme.brass,
-                            ),
-                          ),
-                        Expanded(
+                        Flexible(
                           child: Text(
                             player.name,
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: isWinner
@@ -109,6 +101,15 @@ class GameStatsCard extends StatelessWidget {
                             ),
                           ),
                         ),
+                        if (isWinner)
+                          const Padding(
+                            padding: EdgeInsets.only(left: 4),
+                            child: Icon(
+                              Icons.emoji_events_rounded,
+                              size: 13,
+                              color: BattleshipTheme.brass,
+                            ),
+                          ),
                       ],
                     ),
                   ),

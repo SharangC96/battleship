@@ -353,6 +353,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
                       ),
                       title: Text(
                         p.name + (p.isHost ? ' (Host)' : ''),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: BattleshipTheme.foam,
                           fontWeight: FontWeight.w700,
